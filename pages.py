@@ -405,7 +405,7 @@ def page_sessions(studio: StudioState, items: list[Session], blink_on: bool, off
         p[0] = Button(header="세션", title="OFF", sub="연결 안 됨·미설정", bg=BG, accent=RED)
         return p
     if not items:
-        p[0] = Button(header="세션", title="없음", sub="새 세션부터 보여요", bg=BG, accent=DIM)
+        p[0] = Button(header="세션", title="없음", sub="작업·알림 없음", bg=BG, accent=DIM)
         return p
     shown, rest = session_slots(items, offset)
     for i, s in enumerate(shown):

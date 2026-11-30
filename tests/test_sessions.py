@@ -68,22 +68,39 @@ class SessionListTest(unittest.TestCase):
 
     def test_build_uses_details_and_drops_sub_workers(self):
         st = studio(("myapp", "local:a", "working"), ("myapp", "local:b", "done"),
-                    ("myapp", "local:c", "working", False))
+                    ("myapp", "local:c", "working", False), ("myapp", "local:d", "idle"))
         details = {
             "local:a": {"project": "myapp", "cwd": "/x/myapp/.claude/worktrees/dark-mode-3e8c2e",
                         "task": "다크 모드", "since": 50, "started": 1, "_ssh": None},
             "local:b": {"project": "myapp", "cwd": "/x/myapp", "started": 2, "_ssh": "studio"},
         }
         items = sessions.build(st, details)
-        self.assertEqual([s.term for s in items], ["local:a", "local:b"])
-        self.assertEqual(items[0].where, "dark-mode")
-        self.assertEqual(items[0].task, "다크 모드")
-        self.assertEqual(items[1].where, "myapp")
-        self.assertEqual(items[1].state, "done")
-        self.assertTrue(items[1].remote)
+        # 하위 작업자(c)·대기(d)는 빠지고, 완료가 작업 중보다 앞
+        self.assertEqual([s.term for s in items], ["local:b", "local:a"])
+        self.assertEqual(items[1].where, "dark-mode")
+        self.assertEqual(items[1].task, "다크 모드")
+        self.assertEqual(items[0].where, "myapp")
+        self.assertEqual(items[0].state, "done")
+        self.assertTrue(items[0].remote)
+
+    def test_alerts_first_even_when_few(self):
+        st = studio(("p", "w1", "working"), ("p", "d1", "done"), ("p", "a_new", "blocked"),
+                    ("p", "w0", "working"), ("p", "a_old", "blocked"))
+        details = {"w1": {"started": 2}, "w0": {"started": 1}, "d1": {"started": 3, "since": 50},
+                   "a_new": {"started": 4, "since": 90}, "a_old": {"started": 5, "since": 10}}
+        items = sessions.build(st, details)
+        # 결정(오래 기다린 것부터) → 완료 → 작업 중(시작 순서)
+        self.assertEqual([s.term for s in items], ["a_old", "a_new", "d1", "w0", "w1"])
+
+    def test_acked_done_disappears(self):
+        from remote_herdr import apply_ack
+
+        st = studio(("p", "d1", "done"), ("p", "w1", "working"))
+        st = apply_ack(st, {("d1", "done")})  # 칸을 눌러 확인함 → 대기
+        self.assertEqual([s.term for s in sessions.build(st, {})], ["w1"])
 
     def test_overflow_puts_alerts_first_and_pages_by_nine(self):
-        specs = [("p", f"t{i}", "idle") for i in range(11)] + [("p", "late", "blocked")]
+        specs = [("p", f"t{i}", "working") for i in range(11)] + [("p", "late", "blocked")]
         details = {f"t{i}": {"started": i} for i in range(11)} | {"late": {"started": 99}}
         items = sessions.build(studio(*specs), details)
         self.assertEqual(items[0].term, "late")
@@ -112,7 +129,7 @@ class SessionPageTest(unittest.TestCase):
         self.assertEqual(p[2].title, "")
 
     def test_more_tile_flags_hidden_alerts(self):
-        specs = [("p", f"t{i}", "idle") for i in range(10)] + [("p", "z", "done")]
+        specs = [("p", f"t{i}", "working") for i in range(10)] + [("p", "z", "done")]
         details = {f"t{i}": {"started": i} for i in range(10)} | {"z": {"started": 99}}
         st = studio(*specs)
         items = sessions.build(st, details)
@@ -122,6 +139,8 @@ class SessionPageTest(unittest.TestCase):
 
     def test_empty_and_offline(self):
         self.assertEqual(page_sessions(StudioState(True, []), [], False)[0].title, "없음")
+        idle_only = studio(("p", "i1", "idle"))
+        self.assertEqual(sessions.build(idle_only, {}), [])
         self.assertEqual(page_sessions(StudioState(False, []), [], False)[0].title, "OFF")
 
 

@@ -213,7 +213,7 @@ WORDS: list[tuple[str, str]] = sorted([
     ("메모리", "Memory"), ("디스크", "Disk"), ("건강", "Health"), ("실행", "run"), ("하위", "sub"),
     ("결정", "Decide"), ("완료", "Done"), ("작업", "Working"), ("대기", "Idle"), ("방치", "Stale"),
     ("오래됨", "Old"), ("정상", "OK"), ("변경", "changes"), ("앞섬", "ahead"), ("과속", "Too fast"), ("바닥 예상", "Runs out"), ("발표", "Present"), ("슬라이드 · 타이머 · 녹음", "Slides · timer · rec"), ("더보기", "More"),
-    ("가운데 칸: 프로젝트 보기", "Middle: project view"), ("새 세션부터 보여요", "shows new sessions"),
+    ("가운데 칸: 프로젝트 보기", "Middle: project view"), ("새 세션부터 보여요", "shows new sessions"), ("작업·알림 없음", "nothing active"),
     ("다른 맥에서 도는 세션이에요", "Session on another Mac"), ("그 맥에서 확인해 주세요", "check it on that Mac"),
     ("알림 있음", "has alerts"), ("다음 세션", "more sessions"), ("프로젝트", "Projects"), ("세션", "Sessions"),
     ("방금", "now"),

@@ -4,8 +4,10 @@
 어느 워크트리에서 무슨 일을 하고 있는지, 그 상태가 얼마나 됐는지 보여준다.
 
   윗줄  : 어디서 (워크트리 이름, 워크트리가 아니면 프로젝트 이름)
-  가운데: 상태 + 경과 시간 (결정 1분 / 완료 3분 / 작업 12분 / 대기)
+  가운데: 상태 + 경과 시간 (결정 1분 / 완료 3분 / 작업 12분)
   아랫줄: 마지막으로 시킨 일 (훅이 남긴 task. 없으면 프로젝트 이름)
+
+순서: 결정 필요 → 완료 → 작업 중. 대기(확인한 완료 포함) 세션은 보여주지 않는다.
 
 세션 정보는 훅 방식(hook_agents)이 남긴 기록을 쓴다. Herdr 방식이면 스페이스·탭 이름으로 대신한다.
 """
@@ -42,18 +44,22 @@ def worktree_name(cwd: str) -> str:
 
 
 def build(studio: StudioState, details: dict[str, dict]) -> list[Session]:
-    """화면용 상태(알림 확인 반영)에서 최상위 세션만 꺼낸다. 하위 작업자(top=False)는 뺀다."""
+    """화면용 상태(알림 확인 반영)에서 최상위 세션만 꺼낸다.
+    하위 작업자(top=False)와 대기 세션(눌러서 확인한 완료 포함)은 뺀다."""
     out: list[Session] = []
     for w in studio.workspaces:
         for m in w.members:
             if not m.top:
+                continue
+            state = w.state_of(m.term)
+            if state == "idle":
                 continue
             d = details.get(m.term) or {}
             project = d.get("project") or w.name
             where = worktree_name(d.get("cwd", "")) or project
             if not d:  # Herdr: 탭 이름이 있으면 그걸로 구분
                 where = w.tab_names.get(m.tab or "", "") or w.name
-            out.append(Session(term=m.term, project=project, where=where, state=w.state_of(m.term),
+            out.append(Session(term=m.term, project=project, where=where, state=state,
                                task=d.get("task", ""), since=d.get("since"), started=d.get("started", 0.0),
                                remote=d.get("_ssh") is not None))
     return order(out)
@@ -63,12 +69,14 @@ _RANK = {"attention": 0, "done": 1, "working": 2, "idle": 3}
 
 
 def order(items: list[Session]) -> list[Session]:
-    """한 화면에 다 들어가면 시작 순서대로 (칸 위치가 바뀌지 않게).
-    넘치면 결정·완료·작업 중을 앞으로 (알림이 뒤 화면에 숨지 않게)."""
-    items = sorted(items, key=lambda s: (s.started, s.term))
-    if len(items) > PER_PAGE:
-        items.sort(key=lambda s: _RANK.get(s.state, 3))
-    return items
+    """결정 필요 → 완료 → 작업 중 (확인할 칸이 늘 앞에, 넘쳐도 첫 화면에).
+    결정·완료는 오래 기다린 것부터, 작업 중은 시작한 순서대로 (칸 위치가 덜 바뀌게)."""
+    def key(s: Session):
+        rank = _RANK.get(s.state, 3)
+        when = (s.since or s.started) if rank < 2 else s.started
+        return rank, when, s.term
+
+    return sorted(items, key=key)
 
 
 def slots(items: list[Session], offset: int) -> tuple[list[Session], int]:

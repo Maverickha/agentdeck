@@ -1008,7 +1008,7 @@ class Dashboard:
                     c = sessions.counts(self.session_items())
                     small = render_message(f"세션 {sum(c.values())}개",
                                            [f"결정 {c['attention']} · 완료 {c['done']}",
-                                            f"작업 {c['working']} · 대기 {c['idle']}",
+                                            f"작업 {c['working']}",
                                             "가운데 칸: 프로젝트 보기"], "#7aa2f7")
                 elif self.page == 3 and self.agents_view == "sessions":
                     small = render_message(*self.wt_msg[:3])
