@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import subprocess
 
@@ -117,6 +118,8 @@ def focus_session(term: str) -> bool:
         return False  # 다른 맥에서 도는 세션: 이 맥에서 창을 띄울 수 없음
     if d.get("platform") == "win32":
         return _focus_windows(d)
+    if open_desktop_session(d.get("host_session", "")):
+        return True
     bundle, tty, cwd = d.get("bundle", ""), d.get("tty", ""), d.get("cwd", "")
     dev = f"/dev/{tty}" if tty and tty not in ("??", "-") else ""
     if bundle == "com.googlecode.iterm2" and dev:
@@ -158,6 +161,21 @@ end tell''')
         subprocess.run(["open", "-b", bundle], timeout=10)  # 앱만 앞으로 (Ghostty, Herdr 등)
         return True
     return False
+
+
+# Claude 데스크톱 앱이 받는 세션 번호 형식 (앱이 이 형식만 연다)
+_DESKTOP_SESSION = re.compile(r"^local_[A-Za-z0-9-]{1,64}$")
+
+
+def open_desktop_session(sid: str) -> bool:
+    """Claude 데스크톱 앱 안의 세션이면 그 세션 화면을 연다 (앱만 앞으로 가져오는 대신)."""
+    if not _DESKTOP_SESSION.match(sid or ""):
+        return False
+    try:
+        subprocess.run(["open", f"claude://code/continue?session={sid}"], timeout=10)
+        return True
+    except Exception:
+        return False
 
 
 _hook_mod = None

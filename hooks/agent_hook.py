@@ -228,6 +228,8 @@ def _base(agent: str, session: str, cwd: str) -> dict:
         "tty": _ps(ppid, "tty"),
         "term_program": os.environ.get("TERM_PROGRAM", ""),
         "bundle": os.environ.get("__CFBundleIdentifier", ""),  # 실행 앱 (VS Code, Cursor, iTerm…)
+        # Claude 데스크톱 앱 세션 번호 (local_…): 누르면 claude://code/continue 로 그 세션을 바로 연다
+        "host_session": os.environ.get("CLAUDE_CODE_HOST_SESSION_ID", ""),
         # 다른 프로그램이 띄운 비대화형 실행(-p/--print, exec)은 하위 작업으로 본다
         "top": not any(f in f" {args} " for f in (" -p ", " --print ", " exec ")),
         "updated": time.time(),

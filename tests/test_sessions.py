@@ -125,5 +125,40 @@ class SessionPageTest(unittest.TestCase):
         self.assertEqual(page_sessions(StudioState(False, []), [], False)[0].title, "OFF")
 
 
+
+class DesktopSessionFocusTest(unittest.TestCase):
+    def test_opens_desktop_session_link(self):
+        import hook_agents
+
+        with patch.object(hook_agents.subprocess, "run") as run:
+            self.assertTrue(hook_agents.open_desktop_session("local_ef531705-9c75-4164-8df7-c5fac67c7a49"))
+        run.assert_called_once()
+        self.assertEqual(run.call_args[0][0],
+                         ["open", "claude://code/continue?session=local_ef531705-9c75-4164-8df7-c5fac67c7a49"])
+
+    def test_rejects_other_ids(self):
+        import hook_agents
+
+        with patch.object(hook_agents.subprocess, "run") as run:
+            for bad in ("", "7629a988-4ca0", "local_x&session=y", "local_" + "a" * 65):
+                self.assertFalse(hook_agents.open_desktop_session(bad))
+        run.assert_not_called()
+
+    def test_focus_session_prefers_desktop_link(self):
+        import hook_agents
+
+        rec = {"_ssh": None, "bundle": "com.anthropic.claudefordesktop", "tty": "??",
+               "host_session": "local_abc-123"}
+        with patch.dict(hook_agents._sessions, {"local:x": rec}), \
+                patch.object(hook_agents.subprocess, "run") as run:
+            self.assertTrue(hook_agents.focus_session("local:x"))
+        self.assertEqual(run.call_args[0][0], ["open", "claude://code/continue?session=local_abc-123"])
+
+    def test_hook_records_host_session(self):
+        with patch.dict(os.environ, {"CLAUDE_CODE_HOST_SESSION_ID": "local_abc-123"}), \
+                patch.object(agent_hook, "_ps", return_value=""), patch.object(agent_hook, "_project", return_value="p"):
+            rec = agent_hook._base("claude-code", "s1", "/tmp")
+        self.assertEqual(rec["host_session"], "local_abc-123")
+
 if __name__ == "__main__":
     unittest.main()
