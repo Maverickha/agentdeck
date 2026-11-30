@@ -340,6 +340,8 @@ python3 scripts/install-hooks.py --codex   # Codex도 함께 (기존 notify 설�
 
 ### 4.8 멍때리기 화면보호기: 어항 · 불멍 · 비멍 · 바다
 
+> 이 포크에서는 **기본으로 꺼져 있어요.** 쓰려면 `config.json`에 `"scenes": true`를 넣으세요. 끄면 넘김 순서·홈 메뉴·화면보호기에서 모두 빠져요.
+
 <img src="images/page8-aquarium.gif" width="560">
 
 덱 전체(버튼 13칸과 넓은 칸)를 **하나의 화면**으로 써서 픽셀아트 어항을 보여줘요. 물고기가 칸 경계를 넘나들며 헤엄치고, 수초가 흔들리고, 거품이 올라와요. **복어**는 가끔 가시를 세우며 부풀고, **해파리**는 갓을 오므렸다 펴며 떠다니고, **게**는 모래 위를 옆걸음질하다 바닥에 떨어진 먹이를 주워 먹어요. **거북이**는 느긋하게 헤엄치고, **문어**는 모래 위를 기어 다니다 가끔 위로 솟구치며 먹물을 뿜고 몸 색을 바꿔요. **상어**가 순찰하다 가끔 쏜살같이 돌진하면, 근처 물고기들이 흩어져 도망가요.
@@ -399,7 +401,8 @@ Google Flow와 Higgsfield는 남은 크레딧을 **웹 화면에서만** 보여�
   "device": {"driver": "auto"}, // D200/D200H, Elgato, Mirabox/Ajazz 순서로 감지
                                 // D200H는 "model": "d200h"를 추가해 프로필을 지정
                                 // 직접 선택: {"driver": "elgato"} 또는 {"driver": "mirabox", "model": "293s"}
-  "screensaver_min": 10,        // 이 시간(분) 동안 입력이 없으면 화면보호기 (0 = 끔)
+  "scenes": false,              // 멍때리기 화면(어항·불멍·비멍·바다): true 일 때만 페이지·홈 메뉴·화면보호기에 나와요
+  "screensaver_min": 10,        // 이 시간(분) 동안 입력이 없으면 화면보호기 (0 = 끔, scenes 가 true 일 때만)
   "screensaver_scene": "aqua",  // 화면보호기 장면: aqua · fire · rain · beach, alternate = 켜질 때마다 차례로
   "sound": {"enabled": false, "volume": 0.6},  // 효과음·배경음 (덱이 연결된 맥 스피커)
   "parcels": {"enabled": false},  // 알리 택배 도착 예상 페이지

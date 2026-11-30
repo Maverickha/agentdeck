@@ -81,6 +81,7 @@
       "소프트웨어"
     ]
   },
+  "scenes": false,
   "screensaver_min": 10,
   "screensaver_scene": "aqua",
   "aquarium_fish": 14,

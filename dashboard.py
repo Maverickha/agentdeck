@@ -59,10 +59,12 @@ PARCELS_ON = bool((CFG.get("parcels") or {}).get("enabled"))  # 택배(해외 �
 # 웹으로만 보이는 크레딧 (한도 표에서 LLM 다음 열): 이름, 색
 WEB_CREDITS = [(k, n, c) for k, n, c in (("flow", "FLOW", "#4285f4"), ("higgsfield", "HIGGS", "#c6f432"))
                if (CFG.get(k) or {}).get("enabled")]
-PAGES = 9 if PARCELS_ON else 8
+# 멍때리기 화면(어항·불멍·비멍·바다): 넘김 순서 마지막 페이지 + 홈 메뉴 + 화면보호기. config "scenes": true 일 때만
+SCENES_ON = CFG.get("scenes") is True
+PAGES = (9 if PARCELS_ON else 8) - (0 if SCENES_ON else 1)
 GAME_PAGE = 7  # 게임: 두더지 잡기 · 순서 기억
 PARCEL_PAGE = 8 if PARCELS_ON else -1  # 택배 (게임 다음)
-AQUA_PAGE = PAGES  # 어항 (넘김 순서 마지막, 화면보호기로도 사용)
+AQUA_PAGE = PAGES if SCENES_ON else -2  # 어항 (넘김 순서 마지막, 화면보호기로도 사용). 끄면 갈 수 없는 번호
 GAME_TICK = 0.05
 AQUA_FPS = 5
 WT_PAGE = 16  # 워크트리: 작업 현황 넓은 칸에서 들어가는 하위 페이지 (넘김 순서 밖)
@@ -449,7 +451,8 @@ class Dashboard:
                  (GAME_PAGE, "게임", "8종", "gamepad", "#ff9e64")]
         if PARCELS_ON:
             items.append((PARCEL_PAGE, "택배", "도착 예상", "parcel", "#ff9e64"))
-        items.append((AQUA_PAGE, "어항", "물멍 · 불멍 · 비 · 바다", "fish", "#7dcfff"))
+        if SCENES_ON:
+            items.append((AQUA_PAGE, "어항", "물멍 · 불멍 · 비 · 바다", "fish", "#7dcfff"))
         items.append((PRES_PAGE, "발표", "슬라이드 · 타이머 · 녹음", "bell", "#e0af68"))
         if short := shortcuts.home_item(SHORT_PAGE):
             items.append(short)
@@ -1144,7 +1147,7 @@ class Dashboard:
                     continue
                 if self.page == GAME_PAGE and self.games.active:
                     continue  # 게임 중엔 화면보호기·주기 갱신 없음
-                if self.saver_sec and not alert and not self.pres.active() \
+                if SCENES_ON and self.saver_sec and not alert and not self.pres.active() \
                         and time.time() - self.last_input > self.saver_sec:  # 발표 중엔 화면보호기 없음
                     self.enter_aquarium(saver=True)
                     continue
