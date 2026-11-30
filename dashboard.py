@@ -61,10 +61,28 @@ WEB_CREDITS = [(k, n, c) for k, n, c in (("flow", "FLOW", "#4285f4"), ("higgsfie
                if (CFG.get(k) or {}).get("enabled")]
 # 멍때리기 화면(어항·불멍·비멍·바다): 넘김 순서 마지막 페이지 + 홈 메뉴 + 화면보호기. config "scenes": true 일 때만
 SCENES_ON = CFG.get("scenes") is True
-PAGES = (9 if PARCELS_ON else 8) - (0 if SCENES_ON else 1)
+# 주식 히트맵(6페이지): config "market": {"enabled": true} 일 때만. 게임(7페이지): "games": true 일 때만
+MARKET_ON = bool((CFG.get("market") or {}).get("enabled"))
+GAMES_ON = CFG.get("games") is True
 GAME_PAGE = 7  # 게임: 두더지 잡기 · 순서 기억
 PARCEL_PAGE = 8 if PARCELS_ON else -1  # 택배 (게임 다음)
-AQUA_PAGE = PAGES if SCENES_ON else -2  # 어항 (넘김 순서 마지막, 화면보호기로도 사용). 끄면 갈 수 없는 번호
+AQUA_PAGE = (9 if PARCELS_ON else 8) if SCENES_ON else -2  # 어항 (넘김 순서 마지막, 화면보호기로도 사용). 끄면 갈 수 없는 번호
+# ◀ ▶ 로 넘기는 페이지 (꺼진 페이지는 건너뛴다). 페이지 번호 자체는 그대로 두고 순서만 고른다
+PAGE_ORDER = [1, 2, 3, 4, 5] + ([6] if MARKET_ON else []) + ([GAME_PAGE] if GAMES_ON else []) \
+    + ([PARCEL_PAGE] if PARCELS_ON else []) + ([AQUA_PAGE] if SCENES_ON else [])
+PAGES = len(PAGE_ORDER)
+
+
+def step_page(page: int, delta: int) -> int:
+    """◀(-1) ▶(+1): 넘김 순서에서 이전/다음 페이지. 홈 등 순서 밖에서 ▶ = 첫 페이지, ◀ = 마지막 페이지."""
+    if page not in PAGE_ORDER:
+        return PAGE_ORDER[0] if delta > 0 else PAGE_ORDER[-1]
+    return PAGE_ORDER[(PAGE_ORDER.index(page) + delta) % len(PAGE_ORDER)]
+
+
+def page_pos(page: int) -> int:
+    """아래 가운데 칸의 'n/N 페이지' 에 쓸 n (넘김 순서 기준, 순서 밖이면 0)."""
+    return PAGE_ORDER.index(page) + 1 if page in PAGE_ORDER else 0
 GAME_TICK = 0.05
 AQUA_FPS = 5
 WT_PAGE = 16  # 워크트리: 작업 현황 넓은 칸에서 들어가는 하위 페이지 (넘김 순서 밖)
@@ -333,7 +351,7 @@ class Dashboard:
                 ok = remote_agy.open_login()
                 self.toast("AGY", ["터미널에서 로그인", "끝나면 agy 종료"] if ok else ["터미널을 못 열었어요"], "#7aa2f7", 6)
         elif ev.index == 10:
-            self.page = PAGES if self.page in (HOME_PAGE, 1) else self.page - 1
+            self.page = step_page(self.page, -1)
             if self.page == AQUA_PAGE:
                 self.enter_aquarium(saver=False)
                 return
@@ -341,7 +359,7 @@ class Dashboard:
             if self.page == 6:
                 self.pool.submit(self.refresh_market)
         elif ev.index == 12:
-            self.page = 1 if self.page == PAGES else self.page + 1
+            self.page = step_page(self.page, +1)
             if self.page == AQUA_PAGE:
                 self.enter_aquarium(saver=False)
                 return
@@ -447,8 +465,11 @@ class Dashboard:
         """(페이지, 이름, 설명, 아이콘, 색)"""
         items = [(1, "요약", "한도·작업", "chart", "#7aa2f7"), (2, "한도", "LLM 상세", "hourglass", "#bb9af7"),
                  (3, "작업 현황", "에이전트", "robot", "#9ece6a"), (4, "머신", "CPU·디스크", "computer", "#73daca"),
-                 (5, "뽀모도로", "집중 타이머", "tomato", "#f7768e"), (6, "주식", "히트맵", "stocks", "#e0af68"),
-                 (GAME_PAGE, "게임", "8종", "gamepad", "#ff9e64")]
+                 (5, "뽀모도로", "집중 타이머", "tomato", "#f7768e")]
+        if MARKET_ON:
+            items.append((6, "주식", "히트맵", "stocks", "#e0af68"))
+        if GAMES_ON:
+            items.append((GAME_PAGE, "게임", "8종", "gamepad", "#ff9e64"))
         if PARCELS_ON:
             items.append((PARCEL_PAGE, "택배", "도착 예상", "parcel", "#ff9e64"))
         if SCENES_ON:
@@ -474,7 +495,7 @@ class Dashboard:
                 body[col] = Button(image=intro.shortcut_tile(title, sub, icon, color))
                 body[col + 5] = Button(image=intro.shortcut_tile(title, sub, icon, color))
             small = render_message("멍때리기", ["물멍 · 불멍 · 비멍 · 바다 중에 골라요", "가운데 칸: 돌아가기"], "#7dcfff")
-            navs = nav(self.page, PAGES, self.brightness, ("홈", f"길게: 밝기 {self.brightness}"))
+            navs = nav(page_pos(self.page), PAGES, self.brightness, ("홈", f"길게: 밝기 {self.brightness}"))
             try:
                 self.deck.set_buttons({**body, **navs}, small_png=small)
             except Exception as e:
@@ -493,7 +514,7 @@ class Dashboard:
                                 st["behind"], self.home_note_page)
         if self.wt_msg and time.time() < self.wt_msg[3]:
             small = render_message(*self.wt_msg[:3])
-        navs = nav(self.page, PAGES, self.brightness, ("홈", f"길게: 밝기 {self.brightness}"))
+        navs = nav(page_pos(self.page), PAGES, self.brightness, ("홈", f"길게: 밝기 {self.brightness}"))
         navs[11] = Button(header="홈", title="갱신", sub=f"길게: 밝기 {self.brightness}", bg="#1f2233", accent="#565f89")
         try:
             self.deck.set_buttons({**body, **navs}, small_png=small)
@@ -790,7 +811,7 @@ class Dashboard:
                 t0 = time.time()
                 body = {i: Button(image=p) for i, p in self.games.tiles().items()}
                 middle = ("메뉴", "게임 그만") if self.games.mode != "menu" else None
-                self.deck.set_buttons({**nav(GAME_PAGE, PAGES, self.brightness, middle), **body},  # 게임이 아래 줄까지 그리면 그걸 쓴다
+                self.deck.set_buttons({**nav(page_pos(GAME_PAGE), PAGES, self.brightness, middle), **body},  # 게임이 아래 줄까지 그리면 그걸 쓴다
                                       small_png=self.games.wide())
                 if time.time() - t0 > 0.4:  # 느린 장면 기록 (버벅임 진단용)
                     print(f"{datetime.now():%H:%M:%S} slow game frame {self.games.mode}: {time.time() - t0:.2f}s", flush=True)
@@ -961,7 +982,7 @@ class Dashboard:
             return
         if self.page == PRES_PAGE:
             with self.render_lock:
-                navs = nav(self.page, PAGES, self.brightness, ("발표", "◀ ▶ 홈으로"))
+                navs = nav(page_pos(self.page), PAGES, self.brightness, ("발표", "◀ ▶ 홈으로"))
                 navs[11] = Button(header="발표", title="홈", sub="◀ ▶ 홈으로", bg="#24283b", accent="#565f89")
                 try:
                     self.deck.set_buttons({**present.page(self.pres), **navs}, small_png=present.wide(self.pres, self.pres_app))
@@ -970,7 +991,7 @@ class Dashboard:
             return
         if self.page == SHORT_PAGE:
             with self.render_lock:
-                navs = nav(self.page, PAGES, self.brightness, ("홈", "◀ ▶ 홈으로"))
+                navs = nav(page_pos(self.page), PAGES, self.brightness, ("홈", "◀ ▶ 홈으로"))
                 navs[11] = Button(header=shortcuts.title(), title="홈", sub="◀ ▶ 홈으로", bg="#24283b", accent="#565f89",
                                   raw_header=True)
                 try:
@@ -992,7 +1013,7 @@ class Dashboard:
             if self.page == PARCEL_PAGE:
                 body, small = self.render_parcels()
                 try:
-                    self.deck.set_buttons({**body, **nav(self.page, PAGES, self.brightness, ("택배", "길게: 조회"))},
+                    self.deck.set_buttons({**body, **nav(page_pos(self.page), PAGES, self.brightness, ("택배", "길게: 조회"))},
                                           small_png=small)
                 except Exception as e:
                     print(f"{datetime.now():%H:%M:%S} parcel render error: {e}", flush=True)
@@ -1062,12 +1083,12 @@ class Dashboard:
                     navs = nav_device(self.brightness)
                 elif self.page == 6:
                     nxt = market.VIEW_LABEL[market.VIEWS[(self.market_view + 1) % len(market.VIEWS)]]
-                    navs = nav(self.page, PAGES, self.brightness, ("보기", f"→ {nxt}"))
+                    navs = nav(page_pos(self.page), PAGES, self.brightness, ("보기", f"→ {nxt}"))
                 elif self.page == 3:
                     nxt = "프로젝트" if self.agents_view == "sessions" else "세션"
-                    navs = nav(self.page, PAGES, self.brightness, ("보기", f"→ {nxt}"))
+                    navs = nav(page_pos(self.page), PAGES, self.brightness, ("보기", f"→ {nxt}"))
                 else:
-                    navs = nav(self.page, PAGES, self.brightness)
+                    navs = nav(page_pos(self.page), PAGES, self.brightness)
                 self.deck.set_buttons({**body, **navs}, small_png=small)
                 self.rendered_minute = datetime.now().strftime("%H:%M")
             except Exception as e:

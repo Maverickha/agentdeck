@@ -298,6 +298,8 @@ python3 scripts/install-hooks.py --codex   # Codex도 함께 (기존 notify 설�
 
 ### 4.6 주식 히트맵 (6페이지)
 
+> 이 포크에서는 **기본으로 꺼져 있어요.** `"market": {"enabled": true}`일 때만 넘김 순서와 홈 메뉴에 나와요.
+
 <img src="images/page6-heatmap.gif" width="560">
 
 한국 주식을 등락률 색으로 보여줘요. **상승은 빨강, 하락은 파랑**이고, 많이 움직일수록 진해져요. 넓은 칸에는 KOSPI·KOSDAQ 지수와 상승·하락 종목 수가 나와요.
@@ -317,6 +319,8 @@ python3 scripts/install-hooks.py --codex   # Codex도 함께 (기존 notify 설�
 - ⚠️ 네이버 증권의 **공식 문서가 없는 API**를 써요. 투자 판단용이 아니라 참고용으로만 보세요.
 
 ### 4.7 게임 (7페이지)
+
+> 이 포크에서는 **기본으로 꺼져 있어요.** 쓰려면 `config.json`에 `"games": true`를 넣으세요.
 
 <img src="images/page7-games.gif" width="560">
 
@@ -402,6 +406,7 @@ Google Flow와 Higgsfield는 남은 크레딧을 **웹 화면에서만** 보여�
                                 // D200H는 "model": "d200h"를 추가해 프로필을 지정
                                 // 직접 선택: {"driver": "elgato"} 또는 {"driver": "mirabox", "model": "293s"}
   "scenes": false,              // 멍때리기 화면(어항·불멍·비멍·바다): true 일 때만 페이지·홈 메뉴·화면보호기에 나와요
+  "games": false,               // 게임 페이지: true 일 때만 넘김 순서·홈 메뉴에 나와요
   "screensaver_min": 10,        // 이 시간(분) 동안 입력이 없으면 화면보호기 (0 = 끔, scenes 가 true 일 때만)
   "screensaver_scene": "aqua",  // 화면보호기 장면: aqua · fire · rain · beach, alternate = 켜질 때마다 차례로
   "sound": {"enabled": false, "volume": 0.6},  // 효과음·배경음 (덱이 연결된 맥 스피커)
