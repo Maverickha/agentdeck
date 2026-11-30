@@ -73,6 +73,20 @@ WT_POLL_SEC = 60
 ARM_SEC = 10  # 길게 한 번 누른 뒤 확인 대기 시간
 MACHINE_POLL_SEC = 60
 STUDIO_POLL_SEC = 5
+
+
+def start_page(value) -> int:
+    """켜질 때 첫 화면 (config "start_page"): "home"(기본) · "agents"(작업 현황) 또는 페이지 번호 1~5.
+    주식(6)·게임(7) 등은 들어갈 때 준비가 필요해 받지 않는다 (홈으로)."""
+    names = {"home": HOME_PAGE, "agents": 3}
+    if isinstance(value, str):
+        return names.get(value.strip().lower(), HOME_PAGE)
+    if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 5:
+        return value
+    return HOME_PAGE
+
+
+START_PAGE = start_page(CFG.get("start_page"))
 REPEAT_WINDOW = 30  # 같은 칸 반복 누름으로 보는 시간(초)
 
 
@@ -484,10 +498,12 @@ class Dashboard:
             print(f"{datetime.now():%H:%M:%S} home render error: {e}", flush=True)
 
     def play_intro(self) -> None:
-        """켜질 때 약 3초 인트로 → 홈. 아무 칸이나 누르면 건너뜀."""
+        """켜질 때 약 3초 인트로 → 첫 화면(config start_page, 기본 홈). 아무 칸이나 누르면 건너뜀."""
         if not self.deck.connected.is_set():
-            self.page = HOME_PAGE
+            self.page = START_PAGE
             return
+        # 첫 화면이 작업 현황이면 인트로 동안 세션을 미리 읽어 둔다 (첫 화면에 'OFF' 가 잠깐 뜨지 않게)
+        f_studio = self.pool.submit(studio_state) if START_PAGE == 3 else None
         self.home_notes, self.home_fresh = intro.whats_new(), intro.is_new()
         self.intro_on, self.intro_skip = True, False
         sub = intro.version_text()
@@ -503,7 +519,12 @@ class Dashboard:
         except Exception as e:
             print(f"intro error: {e}", flush=True)
         self.intro_on = False
-        self.page = HOME_PAGE
+        self.page = START_PAGE
+        if f_studio is not None:
+            try:
+                self.set_studio(f_studio.result(timeout=5))
+            except Exception:
+                pass  # 원격 SSH 가 느리면 다음 갱신(fetch)에서 채운다
         intro.mark_seen()  # 다음에 켤 때는 이번 이후 바뀐 것만 '새로 바뀐 것'으로
         self.render()
 

@@ -406,7 +406,9 @@ Google Flow와 Higgsfield는 남은 크레딧을 **웹 화면에서만** 보여�
   "flow": {"enabled": false},       // Google Flow 남은 크레딧 (2페이지)
   "higgsfield": {"enabled": false}, // Higgsfield 남은 크레딧 (2페이지)
   "aquarium_fish": 14,          // 어항 물고기 수
+  "start_page": "home",         // 켜질 때 첫 화면: "home"(메뉴), "agents"(작업 현황) 또는 페이지 번호 1~5
   "agent_source": "hooks",      // 에이전트 현황 방식: "hooks" 또는 "herdr"
+  "agents_view": "projects",    // 작업 현황 기본 보기: "projects"(프로젝트별) 또는 "sessions"(세션 하나당 한 칸)
   "hooks": {
     "hosts": [null, "studio"]   // 훅 상태를 읽을 컴퓨터 (null = 이 맥)
   },

@@ -3,7 +3,9 @@
   "device": {
     "driver": "auto"
   },
+  "start_page": "home",
   "agent_source": "hooks",
+  "agents_view": "projects",
   "hooks": {
     "hosts": [
       null

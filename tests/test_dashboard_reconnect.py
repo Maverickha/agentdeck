@@ -19,7 +19,7 @@ class DashboardReconnectTest(unittest.TestCase):
               mock.patch.object(dashboard, "intro") as intro):
             self.dash.play_intro()
 
-        self.assertEqual(self.dash.page, dashboard.HOME_PAGE)
+        self.assertEqual(self.dash.page, dashboard.START_PAGE)  # config start_page (기본 홈)
         play.assert_not_called()
         intro.intro_frame.assert_not_called()
         intro.mark_seen.assert_not_called()
