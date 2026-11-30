@@ -20,12 +20,13 @@ from d200 import SMALL_BACKGROUND, Button, InputEvent
 from drivers import open_deck
 from machines import MachineStat, machine_stats
 from pages import (LLM, Limit, color_for, nav, nav_device, nav_worktrees, page_device, page_grid, page_machines,
-                   page_pomodoro, page_market, page_studio, page_summary, page_worktrees, pct)
+                   page_pomodoro, page_market, page_sessions, page_studio, page_summary, page_worktrees, pct)
+import sessions
 import market
 from aquarium import Aquarium
 from games import Games
 
-from config import CFG
+from config import AGENT_SOURCE, CFG
 from i18n import t
 import parcels
 import parcels_import
@@ -77,7 +78,9 @@ REPEAT_WINDOW = 30  # 같은 칸 반복 누름으로 보는 시간(초)
 
 def signature(s: StudioState) -> tuple:
     """화면에 영향을 주는 스튜디오 상태 요약 (바뀌었을 때만 다시 그리기)."""
-    return (s.online, tuple((w.name, w.working, w.attention, w.done, w.idle) for w in s.workspaces))
+    # 세션별 상태까지: 세션 보기는 같은 프로젝트 안에서 세션끼리 상태가 바뀌어도 다시 그려야 한다
+    return (s.online, tuple((w.name, w.working, w.attention, w.done, w.idle,
+                             tuple((m.term, m.status) for m in w.members)) for w in s.workspaces))
 
 
 def _agy_label(name: str) -> str:
@@ -180,6 +183,9 @@ class Dashboard:
         self.row_lock_until = 0.0
         self.tower_meta = TowerMeta({}, {})
         self.zoomed_pane: str | None = None  # 대시보드가 확대해 둔 총괄 pane
+        # 3페이지 보기: projects(프로젝트별로 묶기) | sessions(세션 하나당 한 칸). 가운데 칸 짧게 = 전환
+        self.agents_view = "sessions" if CFG.get("agents_view") == "sessions" else "projects"
+        self.session_off = 0  # 세션이 10개를 넘을 때 넘겨 보기
         self.pomo = Pomodoro.load()
         self.market_view = 0  # market.VIEWS 순서
         self.aquarium = Aquarium(int(CFG.get("aquarium_fish", 14)))  # 물고기 수 (config)
@@ -326,12 +332,16 @@ class Dashboard:
             self.render()
             if self.page == 6:
                 self.pool.submit(self.refresh_market)
+        elif self.page == 3 and ev.index >= 13 and self.agents_view == "sessions":
+            pass  # 세션 보기: 넓은 칸은 요약 표시만
         elif self.page == 3 and ev.index >= 13:  # 작업 현황의 넓은 칸 = 워크트리 버튼
             self.page = WT_PAGE
             self.render()
             self.pool.submit(self.refresh_worktrees)
         elif self.page == WT_PAGE and ev.index < 10:
             self.on_worktree_press(ev.index, held)
+        elif self.page == 3 and ev.index < 10 and self.agents_view == "sessions":
+            self.on_session_press(ev.index)
         elif self.page == 3 and ev.index < 10:
             self.on_studio_press(ev.index)
         elif self.page == 5 and (ev.index < 10 or ev.index >= 13):  # 넓은 타이머 칸(13·14)도 조작 가능
@@ -374,6 +384,10 @@ class Dashboard:
             self.on_parcel_press(ev.index, held)
         elif self.page == 6 and ev.index < 10:  # 히트맵 칸: HeatTab 새 탭
             self.pool.submit(market.open_heattab)
+        elif self.page == 3 and ev.index == 11 and held < LONG_PRESS:  # 작업 현황: 가운데 짧게 = 프로젝트 ↔ 세션
+            self.agents_view = "projects" if self.agents_view == "sessions" else "sessions"
+            self.session_off = 0
+            self.render()
         elif self.page == 6 and ev.index == 11 and held < LONG_PRESS:  # 히트맵: 가운데 짧게 = 보기 전환
             self.market_view = (self.market_view + 1) % len(market.VIEWS)
             self.market_quotes = None
@@ -834,6 +848,37 @@ class Dashboard:
             if idx - 5 < len(row):
                 self.focus_ws(row[idx - 5])
 
+    def session_items(self) -> list:
+        import hook_agents  # 훅 방식일 때만 세션 기록이 있다 (Herdr 방식이면 빈 사전)
+
+        return sessions.build(self.studio, hook_agents.details() if AGENT_SOURCE == "hooks" else {})
+
+    def on_session_press(self, idx: int) -> None:
+        """세션 칸: 그 세션 창으로 이동 + 알림 확인. 넘칠 때 마지막 칸 = 다음 세션들."""
+        items = self.session_items()
+        shown, rest = sessions.slots(items, self.session_off)
+        if rest and idx == sessions.PER_PAGE - 1:
+            self.session_off += sessions.PER_PAGE - 1
+            self.render()
+            return
+        if idx >= len(shown):
+            return
+        s = shown[idx]
+        self.acked |= {(s.term, "attention"), (s.term, "done")}
+        self.set_studio(self.raw_studio)
+        if s.remote:  # 다른 맥에서 도는 세션: 이 맥에서 그 창을 띄울 수 없다
+            self.toast(s.where, ["다른 맥에서 도는 세션이에요", "그 맥에서 확인해 주세요"], "#7aa2f7", 4)
+            return
+        self.render()
+        if AGENT_SOURCE == "hooks":
+            import hook_agents
+
+            self.pool.submit(hook_agents.focus_session, s.term)
+        else:
+            ws = next((w for w in self.raw_studio.workspaces if any(m.term == s.term for m in w.members)), None)
+            if ws:
+                self.pool.submit(focus, ws, 0)
+
     def focus_ws(self, ws) -> None:
         """처음 누르면 우선 대상으로, 같은 칸을 30초 안에 다시 누르면 다음 탭으로."""
         name, count, at = self.last_focus
@@ -932,6 +977,8 @@ class Dashboard:
                 body = page_summary(self.llms, self.studio, now, self.blink_on)
             elif self.page == 2:
                 body = page_grid(self.llms, now, [(n, c, d) for k, n, c in WEB_CREDITS if (d := web_credits.load(k))])
+            elif self.page == 3 and self.agents_view == "sessions":
+                body = page_sessions(self.studio, self.session_items(), self.blink_on, self.session_off)
             elif self.page == 3:
                 body = page_studio(self.studio, self.blink_on, self.studio_row(), self.tower_meta)
             elif self.page == 4:
@@ -956,6 +1003,14 @@ class Dashboard:
                 elif self.page == 6:
                     small = render_market(self.market_idx or market.indices(), self.market_breadth,
                                           market.VIEW_LABEL[market.VIEWS[self.market_view]])
+                elif self.page == 3 and self.agents_view == "sessions" and not (self.wt_msg and time.time() < self.wt_msg[3]):
+                    c = sessions.counts(self.session_items())
+                    small = render_message(f"세션 {sum(c.values())}개",
+                                           [f"결정 {c['attention']} · 완료 {c['done']}",
+                                            f"작업 {c['working']} · 대기 {c['idle']}",
+                                            "가운데 칸: 프로젝트 보기"], "#7aa2f7")
+                elif self.page == 3 and self.agents_view == "sessions":
+                    small = render_message(*self.wt_msg[:3])
                 elif self.page == 3:  # 시계 대신 워크트리 요약 (누르면 워크트리 페이지)
                     small = render_worktree_summary(self.wts)
                 elif self.page == DEV_PAGE:
@@ -982,6 +1037,9 @@ class Dashboard:
                     navs = nav_device(self.brightness)
                 elif self.page == 6:
                     nxt = market.VIEW_LABEL[market.VIEWS[(self.market_view + 1) % len(market.VIEWS)]]
+                    navs = nav(self.page, PAGES, self.brightness, ("보기", f"→ {nxt}"))
+                elif self.page == 3:
+                    nxt = "프로젝트" if self.agents_view == "sessions" else "세션"
                     navs = nav(self.page, PAGES, self.brightness, ("보기", f"→ {nxt}"))
                 else:
                     navs = nav(self.page, PAGES, self.brightness)

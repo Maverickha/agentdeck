@@ -1,0 +1,129 @@
+"""세션 보기: 훅 기록(할 일·상태 시각) → 세션 목록 → 칸."""
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "hooks"))
+import agent_hook  # noqa: E402
+
+import sessions  # noqa: E402
+from pages import page_sessions  # noqa: E402
+from remote_herdr import StudioState, Workspace  # noqa: E402
+
+
+def studio(*specs):
+    """specs: (프로젝트, term, 상태, top)"""
+    groups: dict[str, Workspace] = {}
+    for name, term, status, *top in specs:
+        groups.setdefault(name, Workspace(name)).add(term, "claude-code", status, top[0] if top else True)
+    return StudioState(True, list(groups.values()), "hooks")
+
+
+class HookRecordTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.p = patch.object(agent_hook, "DIR", self.dir)
+        self.p.start()
+
+    def tearDown(self):
+        self.p.stop()
+
+    def read(self):
+        return json.loads(Path(self.dir, "claude-code-s1.json").read_text())
+
+    def write(self, status, at, **extra):
+        agent_hook._write({"id": "claude-code-s1", "status": status, "updated": at, **extra})
+
+    def test_since_kept_while_status_same_and_reset_on_change(self):
+        self.write("working", 100)
+        self.write("working", 160)
+        self.assertEqual(self.read()["since"], 100)
+        self.write("done", 200)
+        self.assertEqual(self.read()["since"], 200)
+        self.assertEqual(self.read()["started"], 100)
+
+    def test_task_kept_across_tool_events(self):
+        self.write("working", 100, task="로그인 버그 고쳐줘")
+        self.write("working", 110)  # PreToolUse 에는 task 가 없다
+        self.assertEqual(self.read()["task"], "로그인 버그 고쳐줘")
+
+    def test_task_line(self):
+        self.assertEqual(agent_hook.task_line("\n<command>x</command>\n  로그인   버그  수정\n둘째 줄"), "로그인 버그 수정")
+        self.assertEqual(len(agent_hook.task_line("가" * 100)), agent_hook.TASK_MAX)
+        self.assertEqual(agent_hook.task_line(None), "")
+
+
+class SessionListTest(unittest.TestCase):
+    def test_worktree_name(self):
+        cwd = "/Users/me/myapp/.claude/worktrees/login-retry-fix-498262/web"
+        self.assertEqual(sessions.worktree_name(cwd), "login-retry-fix")
+        self.assertEqual(sessions.worktree_name("/Users/me/myapp"), "")
+
+    def test_build_uses_details_and_drops_sub_workers(self):
+        st = studio(("myapp", "local:a", "working"), ("myapp", "local:b", "done"),
+                    ("myapp", "local:c", "working", False))
+        details = {
+            "local:a": {"project": "myapp", "cwd": "/x/myapp/.claude/worktrees/dark-mode-3e8c2e",
+                        "task": "다크 모드", "since": 50, "started": 1, "_ssh": None},
+            "local:b": {"project": "myapp", "cwd": "/x/myapp", "started": 2, "_ssh": "studio"},
+        }
+        items = sessions.build(st, details)
+        self.assertEqual([s.term for s in items], ["local:a", "local:b"])
+        self.assertEqual(items[0].where, "dark-mode")
+        self.assertEqual(items[0].task, "다크 모드")
+        self.assertEqual(items[1].where, "myapp")
+        self.assertEqual(items[1].state, "done")
+        self.assertTrue(items[1].remote)
+
+    def test_overflow_puts_alerts_first_and_pages_by_nine(self):
+        specs = [("p", f"t{i}", "idle") for i in range(11)] + [("p", "late", "blocked")]
+        details = {f"t{i}": {"started": i} for i in range(11)} | {"late": {"started": 99}}
+        items = sessions.build(studio(*specs), details)
+        self.assertEqual(items[0].term, "late")
+        shown, rest = sessions.slots(items, 0)
+        self.assertEqual((len(shown), rest), (9, 3))
+        shown, rest = sessions.slots(items, 9)
+        self.assertEqual((len(shown), rest), (3, 9))
+
+    def test_elapsed(self):
+        self.assertEqual(sessions.elapsed(100, 130), "방금")
+        self.assertEqual(sessions.elapsed(0, 130), "")
+        self.assertEqual(sessions.elapsed(100, 100 + 12 * 60), "12분")
+        self.assertEqual(sessions.elapsed(100, 100 + 3 * 3600), "3시간")
+
+
+class SessionPageTest(unittest.TestCase):
+    def test_tiles(self):
+        st = studio(("myapp", "a", "blocked"), ("webapp", "b", "working"))
+        details = {"a": {"project": "myapp", "task": "배포 승인할까요", "since": 1, "started": 1},
+                   "b": {"project": "webapp", "since": 1, "started": 2}}
+        items = sessions.build(st, details)
+        with patch("sessions.time.time", return_value=1 + 5 * 60):
+            p = page_sessions(st, items, blink_on=False)
+        self.assertEqual((p[0].header, p[0].title, p[0].sub), ("myapp", "결정 5분", "배포 승인할까요"))
+        self.assertEqual((p[1].header, p[1].title), ("webapp", "작업 5분"))
+        self.assertEqual(p[2].title, "")
+
+    def test_more_tile_flags_hidden_alerts(self):
+        specs = [("p", f"t{i}", "idle") for i in range(10)] + [("p", "z", "done")]
+        details = {f"t{i}": {"started": i} for i in range(10)} | {"z": {"started": 99}}
+        st = studio(*specs)
+        items = sessions.build(st, details)
+        p = page_sessions(st, items, blink_on=False, offset=9)  # 두 번째 화면: 완료 세션은 앞 화면에
+        self.assertEqual(p[9].title, "+9")
+        self.assertEqual(p[9].sub, "알림 있음")
+
+    def test_empty_and_offline(self):
+        self.assertEqual(page_sessions(StudioState(True, []), [], False)[0].title, "없음")
+        self.assertEqual(page_sessions(StudioState(False, []), [], False)[0].title, "OFF")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -99,6 +99,11 @@ def state(hosts: list[str | None]) -> StudioState:
     return StudioState(True, ordered, "hooks")
 
 
+def details() -> dict[str, dict]:
+    """마지막으로 읽은 세션 기록 (term → 훅 기록). 세션 보기가 워크트리·할 일·경과 시간을 꺼낸다."""
+    return dict(_sessions)
+
+
 # ---------- 눌렀을 때 이동 ----------
 def _osa(script: str) -> None:
     subprocess.run(["osascript", "-e", script], capture_output=True, timeout=10)

@@ -179,7 +179,10 @@ def _write(rec: dict) -> None:
             old = json.load(fp)
     except Exception:
         pass
-    rec = {**old, **rec, "started": old.get("started", rec["updated"])}
+    # since: 지금 상태가 시작된 시각 (세션 보기의 "작업 12분" 같은 경과 시간). 상태가 그대로면 이어 간다
+    same = old.get("status") == rec.get("status") and "since" in old
+    rec = {**old, **rec, "started": old.get("started", rec["updated"]),
+           "since": old["since"] if same else rec["updated"]}
     tmp = path + f".{os.getpid()}"
     with open(tmp, "w") as fp:
         json.dump(rec, fp)
@@ -286,7 +289,23 @@ def claude() -> None:
         return
     rec = _base("claude-code", session, d.get("cwd") or os.getcwd())
     rec.update(status=status, event=ev)
+    if ev == "UserPromptSubmit" and (task := task_line(d.get("prompt"))):
+        rec["task"] = task  # 세션 보기 아랫줄: 마지막으로 시킨 일
     _write(rec)
+
+
+TASK_MAX = 40
+
+
+def task_line(prompt) -> str:
+    """프롬프트의 첫 줄(빈 줄·명령 태그 건너뜀)을 짧게. 이 맥의 캐시 파일에만 남는다."""
+    if not isinstance(prompt, str):
+        return ""
+    for line in prompt.splitlines():
+        line = " ".join(line.split())
+        if line and not line.startswith("<"):
+            return line[:TASK_MAX]
+    return ""
 
 
 def codex(argv: list[str]) -> None:

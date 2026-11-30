@@ -16,6 +16,8 @@ from datetime import datetime, timedelta
 from d200 import Button
 from machines import MachineStat, Volume, external_drives
 from remote_herdr import TOWER_SPACE, Member, StudioState, TowerMeta, Workspace, child_kinds, tower_split
+from sessions import Session, elapsed
+from sessions import slots as session_slots
 from usage import until
 
 BG = "#16161e"
@@ -369,6 +371,46 @@ def page_studio(studio: StudioState, blink_on: bool, row: list[Workspace], meta:
     else:  # 리드 스페이스가 없으면(훅 방식 등) 10칸 모두 프로젝트
         for i, w in enumerate(row[:10]):
             p[i] = studio_tile(w, blink_on)
+    return p
+
+
+# ---------- 페이지 3 · 세션 보기: 세션 하나당 한 칸 ----------
+def _short(text: str, limit: int = 12) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def session_tile(s: Session, blink_on: bool, now: float | None = None) -> Button:
+    th = STUDIO_THEME
+    header = _short(s.where, 16)
+    sub = _short(s.task or (s.project if s.project != s.where else ""))
+    ago = elapsed(s.since, now)
+    if s.state == "attention":
+        return _alert_tile(header, f"결정 {ago}".strip(), sub, YELLOW, blink_on, th, True)
+    if s.state == "done":
+        return _alert_tile(header, f"완료 {ago}".strip(), sub, GREEN, blink_on, th, True)
+    if s.state == "working":
+        return Button(header=header, raw_header=True, title=f"작업 {ago}".strip(), sub=sub, bg=th["bg"],
+                      accent=th["accent"], border=th["accent"])
+    return Button(header=header, raw_header=True, title="대기", sub=sub, bg=th["bg"], accent=th["idle"])
+
+
+def page_sessions(studio: StudioState, items: list[Session], blink_on: bool, offset: int = 0,
+                  now: float | None = None) -> dict[int, Button]:
+    p: dict[int, Button] = {i: Button(bg=BG) for i in range(10)}
+    if not studio.online:
+        p[0] = Button(header="세션", title="OFF", sub="연결 안 됨·미설정", bg=BG, accent=RED)
+        return p
+    if not items:
+        p[0] = Button(header="세션", title="없음", sub="새 세션부터 보여요", bg=BG, accent=DIM)
+        return p
+    shown, rest = session_slots(items, offset)
+    for i, s in enumerate(shown):
+        p[i] = session_tile(s, blink_on, now)
+    if rest:
+        hidden = [s for s in items if s not in shown]
+        alert = any(s.state in ("attention", "done") for s in hidden)
+        p[9] = Button(header="더보기", title=f"+{rest}", sub="알림 있음" if alert else "다음 세션",
+                      bg=NAV_BG, accent=YELLOW if alert else DIM, border=YELLOW if alert else None)
     return p
 
 # ---------- 페이지 4: 머신 (열 = 컴퓨터, 윗줄 자원 게이지, 아랫줄 디스크 남은 용량) ----------
