@@ -379,7 +379,10 @@ def _short(text: str, limit: int = 12) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def session_tile(s: Session, blink_on: bool, now: float | None = None) -> Button:
+WORKING_BG = "#1f2f5c"  # 세션 보기: 작업 중인 칸 바탕 (대기 칸과 한눈에 구분)
+
+
+def session_tile(s: Session, blink_on: bool, now: float | None = None, tick: int = 0) -> Button:
     th = STUDIO_THEME
     header = _short(s.where, 16)
     sub = _short(s.task or (s.project if s.project != s.where else ""))
@@ -389,13 +392,14 @@ def session_tile(s: Session, blink_on: bool, now: float | None = None) -> Button
     if s.state == "done":
         return _alert_tile(header, f"완료 {ago}".strip(), sub, GREEN, blink_on, th, True)
     if s.state == "working":
-        return Button(header=header, raw_header=True, title=f"작업 {ago}".strip(), sub=sub, bg=th["bg"],
-                      accent=th["accent"], border=th["accent"])
+        return Button(header=header, raw_header=True, title=f"작업 {ago}".strip(), sub=sub, bg=WORKING_BG,
+                      accent="#c0d4ff", border=th["accent"], chase=tick, chase_color=th["accent"])
     return Button(header=header, raw_header=True, title="대기", sub=sub, bg=th["bg"], accent=th["idle"])
 
 
 def page_sessions(studio: StudioState, items: list[Session], blink_on: bool, offset: int = 0,
-                  now: float | None = None) -> dict[int, Button]:
+                  now: float | None = None, tick: int = 0) -> dict[int, Button]:
+    """tick: 작업 중 칸의 흐르는 막대 장면 (대시보드가 1초마다 하나씩 늘린다)."""
     p: dict[int, Button] = {i: Button(bg=BG) for i in range(10)}
     if not studio.online:
         p[0] = Button(header="세션", title="OFF", sub="연결 안 됨·미설정", bg=BG, accent=RED)
@@ -405,7 +409,7 @@ def page_sessions(studio: StudioState, items: list[Session], blink_on: bool, off
         return p
     shown, rest = session_slots(items, offset)
     for i, s in enumerate(shown):
-        p[i] = session_tile(s, blink_on, now)
+        p[i] = session_tile(s, blink_on, now, tick)
     if rest:
         hidden = [s for s in items if s not in shown]
         alert = any(s.state in ("attention", "done") for s in hidden)

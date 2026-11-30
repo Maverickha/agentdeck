@@ -191,6 +191,9 @@ class Button:
     image: bytes | None = None  # 미리 그린 196x196 PNG (어항 등). 있으면 그대로 보낸다  # 헤더가 사용자 데이터(종목·프로젝트·pane 이름)면 번역하지 않음
     fill: float | None = None  # 0~1: 아래에서부터 칸을 채우는 비율 (타이머)
     fill_color: str = "#f7768e"
+    # 흐르는 막대: 작업 중 표시. 장면 번호(0~3)마다 빛이 왼쪽에서 오른쪽으로 한 칸씩 옮겨 간다
+    chase: int | None = None
+    chase_color: str = "#7aa2f7"
 
 
 def _fit(d: ImageDraw.ImageDraw, text: str, size: int, max_w: int) -> ImageFont.FreeTypeFont:
@@ -235,6 +238,18 @@ def _render_bars(d: ImageDraw.ImageDraw, btn: Button) -> None:
         d.text((ICON / 2, min(y + 10, ICON - 16)), btn.sub, font=lab, fill="#a9b1d6", anchor="mm")
 
 
+CHASE_STEPS = 4
+
+
+def _draw_chase(d: ImageDraw.ImageDraw, step: int, color: str) -> None:
+    """칸 아래 흐르는 막대: 어두운 길 위로 1/3 길이의 빛이 CHASE_STEPS 장면에 걸쳐 지나간다."""
+    x0, x1, y = 22, ICON - 22, 166
+    d.rounded_rectangle((x0, y, x1, y + 10), 5, fill="#2a3352")
+    w = (x1 - x0) // 3
+    pos = x0 + (step % CHASE_STEPS) * (x1 - x0 - w) // (CHASE_STEPS - 1)
+    d.rounded_rectangle((pos, y, pos + w, y + 10), 5, fill=color)
+
+
 def render_icon(btn: Button) -> bytes:
     """버튼 정보를 196x196 PNG 로 그린다. 문구는 화면 언어(i18n)에 맞춰 바꾼다."""
     from dataclasses import replace
@@ -270,6 +285,8 @@ def render_icon(btn: Button) -> bytes:
         d.rounded_rectangle((16, 160, ICON - 16, 176), 8, fill="#3a3a4a")
         if r > 0:
             d.rounded_rectangle((16, 160, 16 + (ICON - 32) * r, 176), 8, fill=btn.accent or "#7aa2f7")
+    if btn.chase is not None:
+        _draw_chase(d, btn.chase, btn.chase_color)
     buf = io.BytesIO()
     img.save(buf, "PNG")
     return buf.getvalue()

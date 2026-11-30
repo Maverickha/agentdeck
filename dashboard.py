@@ -978,7 +978,8 @@ class Dashboard:
             elif self.page == 2:
                 body = page_grid(self.llms, now, [(n, c, d) for k, n, c in WEB_CREDITS if (d := web_credits.load(k))])
             elif self.page == 3 and self.agents_view == "sessions":
-                body = page_sessions(self.studio, self.session_items(), self.blink_on, self.session_off)
+                body = page_sessions(self.studio, self.session_items(), self.blink_on, self.session_off,
+                                     tick=int(time.time()))
             elif self.page == 3:
                 body = page_studio(self.studio, self.blink_on, self.studio_row(), self.tower_meta)
             elif self.page == 4:
@@ -1112,6 +1113,8 @@ class Dashboard:
                     self.blink_on, dirty = not self.blink_on, True
                 elif self.blink_on:
                     self.blink_on, dirty = False, True
+                if self.page == 3 and self.agents_view == "sessions" and self.studio.working:
+                    dirty = True  # 작업 중 칸의 흐르는 막대를 1초마다 한 칸씩
                 # 화면보호기: 오래 입력이 없으면 어항, 알림이 생기면 빠져나오기
                 alert = self.studio.attention or self.studio.done or self.pomo.state == "done"
                 if self.page == AQUA_PAGE:

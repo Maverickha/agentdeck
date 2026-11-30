@@ -160,5 +160,21 @@ class DesktopSessionFocusTest(unittest.TestCase):
             rec = agent_hook._base("claude-code", "s1", "/tmp")
         self.assertEqual(rec["host_session"], "local_abc-123")
 
+
+class WorkingLookTest(unittest.TestCase):
+    def test_working_tile_is_filled_and_animated(self):
+        from d200 import render_icon
+        from pages import WORKING_BG
+
+        st = studio(("p", "a", "working"), ("p", "b", "idle"))
+        items = sessions.build(st, {"a": {"started": 1, "since": 1}, "b": {"started": 2}})
+        frames = [page_sessions(st, items, blink_on=False, tick=t) for t in range(4)]
+        self.assertEqual(frames[0][0].bg, WORKING_BG)
+        self.assertEqual([f[0].chase for f in frames], [0, 1, 2, 3])
+        self.assertIsNone(frames[0][1].chase)  # 대기 칸은 움직이지 않는다
+        pngs = {render_icon(f[0]) for f in frames}
+        self.assertEqual(len(pngs), 4)  # 장면마다 막대 위치가 다르다
+        self.assertEqual(render_icon(frames[0][1]), render_icon(frames[3][1]))
+
 if __name__ == "__main__":
     unittest.main()
